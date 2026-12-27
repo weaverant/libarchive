@@ -67,7 +67,7 @@ jobs:
 
       - name: Build libarchive (static)
         shell: cmd
-        run: build_static.cmd all
+        run: call build_static.cmd all
 
       - name: Package ZIP of install tree
         id: pkg

@@ -13,11 +13,11 @@ Static build of [libarchive](https://github.com/libarchive/libarchive) with all 
 
 ## Compression Support
 
-- gzip (zlib 1.3)
+- gzip (zlib 1.4)
 - bzip2 (1.1.0)
-- xz/lzma (5.6.3)
-- lz4 (1.10.0)
-- zstd (1.5.7)
+- xz/lzma (5.8.5)
+- lz4 (1.12.0)
+- zstd (1.6.0)
 - Encrypted ZIP (Windows CNG)
 
 ## Building

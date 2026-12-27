@@ -9,12 +9,13 @@ SET LIBARCHIVE_DIR=%SCRIPT_DIR%libarchive
 SET BUILD_DIR=%SCRIPT_DIR%build_static
 SET INSTALL_DIR=%SCRIPT_DIR%install_static
 
-REM Dependency versions (from libarchive CI)
-SET ZLIB_VERSION=1.3
+REM Dependency versions. A dependency is only rebuilt when its .lib is missing,
+REM so after a bump delete the old one from install_static\lib.
+SET ZLIB_VERSION=1.4
 SET BZIP2_VERSION=1ea1ac188ad4b9cb662e3f8314673c63df95a589
-SET XZ_VERSION=5.6.3
-SET ZSTD_VERSION=1.5.7
-SET LZ4_VERSION=1.10.0
+SET XZ_VERSION=5.8.5
+SET ZSTD_VERSION=1.6.0
+SET LZ4_VERSION=1.12.0
 
 REM Use cmake from PATH (provided by VS install or CI runner)
 SET CMAKE_EXE=cmake
@@ -22,6 +23,10 @@ SET CMAKE_EXE=cmake
 REM Capture ProgramFiles(x86) to a safe variable name -- the ()
 REM in the variable name breaks batch IF (...) blocks otherwise.
 SET "PF86=%ProgramFiles(x86)%"
+
+REM Started from PowerShell 7, Windows PowerShell would inherit its module path
+REM and Expand-Archive would fail. Unset, it falls back to its own default.
+SET "PSModulePath="
 
 REM Set up Visual Studio environment if not already set up
 IF DEFINED VCINSTALLDIR (
@@ -96,7 +101,7 @@ CD /D "%BUILD_DIR%\libs"
 REM Download and build zlib
 IF NOT EXIST zlib-%ZLIB_VERSION%.zip (
     ECHO Downloading zlib %ZLIB_VERSION%...
-    curl -L -o zlib-%ZLIB_VERSION%.zip https://github.com/libarchive/zlib/archive/v%ZLIB_VERSION%.zip
+    curl -L -o zlib-%ZLIB_VERSION%.zip https://github.com/madler/zlib/archive/refs/tags/v%ZLIB_VERSION%.zip
     IF ERRORLEVEL 1 EXIT /b 1
 )
 IF NOT EXIST zlib-%ZLIB_VERSION% (
@@ -104,7 +109,7 @@ IF NOT EXIST zlib-%ZLIB_VERSION% (
     powershell -Command "Expand-Archive -Path 'zlib-%ZLIB_VERSION%.zip' -DestinationPath '.' -Force"
     IF ERRORLEVEL 1 EXIT /b 1
 )
-IF NOT EXIST "%INSTALL_DIR%\lib\zlibstatic.lib" (
+IF NOT EXIST "%INSTALL_DIR%\lib\libzs.lib" (
     ECHO Building zlib...
     CD zlib-%ZLIB_VERSION%
     IF EXIST build RD /S /Q build
@@ -115,6 +120,8 @@ IF NOT EXIST "%INSTALL_DIR%\lib\zlibstatic.lib" (
         -DCMAKE_POLICY_DEFAULT_CMP0091=NEW ^
         -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded ^
         -DCMAKE_C_FLAGS_RELEASE="/MT /O2 /Ob2 /DNDEBUG" ^
+        -DZLIB_BUILD_SHARED=OFF ^
+        -DZLIB_BUILD_TESTING=OFF ^
         ..
     IF ERRORLEVEL 1 EXIT /b 1
     "%CMAKE_EXE%" --build . --config Release
@@ -123,12 +130,6 @@ IF NOT EXIST "%INSTALL_DIR%\lib\zlibstatic.lib" (
     IF ERRORLEVEL 1 EXIT /b 1
     CD "%BUILD_DIR%\libs"
 )
-REM zlib's CMakeLists unconditionally builds both SHARED and STATIC targets.
-REM We link against zlibstatic.lib, so strip the DLL + import lib after install
-REM (runs every invocation so stale artifacts from prior runs are also cleaned).
-IF EXIST "%INSTALL_DIR%\bin\zlib.dll" DEL /Q "%INSTALL_DIR%\bin\zlib.dll"
-IF EXIST "%INSTALL_DIR%\bin\zlib1.dll" DEL /Q "%INSTALL_DIR%\bin\zlib1.dll"
-IF EXIST "%INSTALL_DIR%\lib\zlib.lib" DEL /Q "%INSTALL_DIR%\lib\zlib.lib"
 
 REM Download and build bzip2
 IF NOT EXIST bzip2-%BZIP2_VERSION%.zip (
@@ -167,7 +168,7 @@ IF NOT EXIST "%INSTALL_DIR%\lib\bz2_static.lib" (
 REM Download and build xz (liblzma)
 IF NOT EXIST xz-%XZ_VERSION%.zip (
     ECHO Downloading xz %XZ_VERSION%...
-    curl -L -o xz-%XZ_VERSION%.zip https://github.com/libarchive/xz/archive/v%XZ_VERSION%.zip
+    curl -L -o xz-%XZ_VERSION%.zip https://github.com/tukaani-project/xz/archive/refs/tags/v%XZ_VERSION%.zip
     IF ERRORLEVEL 1 EXIT /b 1
 )
 IF NOT EXIST xz-%XZ_VERSION% (
@@ -290,7 +291,7 @@ SET LIBARCHIVE_DIR_CMAKE=%LIBARCHIVE_DIR:\=/%
     -DBUILD_SHARED_LIBS=OFF ^
     -DENABLE_WERROR=OFF ^
     -DENABLE_TEST=OFF ^
-    -DZLIB_LIBRARY="%INSTALL_DIR_CMAKE%/lib/zlibstatic.lib" ^
+    -DZLIB_LIBRARY="%INSTALL_DIR_CMAKE%/lib/libzs.lib" ^
     -DZLIB_INCLUDE_DIR="%INSTALL_DIR_CMAKE%/include" ^
     -DBZIP2_LIBRARIES="%INSTALL_DIR_CMAKE%/lib/bz2_static.lib" ^
     -DBZIP2_INCLUDE_DIR="%INSTALL_DIR_CMAKE%/include" ^
